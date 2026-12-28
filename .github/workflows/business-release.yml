@@ -1,0 +1,82 @@
+name: Auto Profit Business 2.0
+on:
+  push:
+    branches: [main]
+    paths: ['business-dist/**','.github/workflows/business-release.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Validate release archives
+        run: |
+          mkdir -p out site
+          cat business-dist/web-* > out/site.zip
+          cat business-dist/app-* > out/business.apk
+          sha256sum --check business-dist/checksums
+          unzip -q out/site.zip -d site
+          test -s site/main.dart.js
+          grep -q '/auto-profit/' site/index.html
+      - name: Sign release with existing Android certificate
+        env:
+          KEYSTORE: ${{ secrets.KEYSTORE_BASE64 }}
+          STOREPASS: ${{ secrets.KEYSTORE_PASSWORD }}
+          ALIAS_NAME: ${{ secrets.KEY_ALIAS }}
+          KEYPASS: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          if [[ -z "$KEYSTORE" || -z "$ALIAS_NAME" || -z "$KEYPASS" || -z "$STOREPASS" ]]; then
+            echo "Production signing is not configured in the release repository."
+            exit 1
+          fi
+          umask 077
+          tools=$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -1)
+          test -n "$tools"
+          key="$RUNNER_TEMP/business.jks"
+          trap 'rm -f "$key"' EXIT
+          printf '%s' "$KEYSTORE" | tr -d '[:space:]' | base64 -d > "$key"
+          "$tools" sign --ks "$key" --ks-key-alias "$ALIAS_NAME" --ks-pass env:STOREPASS --key-pass env:KEYPASS --out Auto-Profit-Business.apk out/business.apk
+          "$tools" verify --verbose Auto-Profit-Business.apk
+          sha256sum Auto-Profit-Business.apk | tee site/Auto-Profit-Business.apk.sha256
+          install -m 644 Auto-Profit-Business.apk site/Auto-Profit-Business.apk
+          chmod 644 site/Auto-Profit-Business.apk.sha256
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Auto-Profit-Business-2.0-Android
+          path: Auto-Profit-Business.apk
+          if-no-files-found: error
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+  publish:
+    needs: release
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/deploy-pages@v4
+        id: deployment
+      - name: Check live web app and signed APK
+        run: |
+          set -euo pipefail
+          base=https://opex7474rus-gif.github.io/auto-profit/
+          for n in {1..10}; do
+            if curl -fsSL "${base}version.json?build=$GITHUB_RUN_ID" | grep -q '2.0.0' && curl -fsSL "${base}?build=$GITHUB_RUN_ID" | grep -q 'Авто Профит Business'; then break; fi
+            sleep 8
+          done
+          curl -fsSL "${base}version.json?build=$GITHUB_RUN_ID" | grep -F '2.0.0'
+          curl -fsSL "${base}Auto-Profit-Business.apk.sha256?build=$GITHUB_RUN_ID" -o apk.sha256
+          curl -fsSL "${base}Auto-Profit-Business.apk?build=$GITHUB_RUN_ID" -o Auto-Profit-Business.apk
+          sha256sum --check apk.sha256
+          tools=$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -1)
+          "$tools" verify --verbose Auto-Profit-Business.apk
