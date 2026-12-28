@@ -22,6 +22,33 @@ jobs:
           unzip -q out/site.zip -d site
           test -s site/main.dart.js
           grep -q '/auto-profit/' site/index.html
+      - name: Version Flutter scripts by content for mobile browsers
+        run: |
+          python3 - <<'PY' > site/web-contents.sha256
+          from pathlib import Path
+          import json, hashlib, shutil
+          root = Path("site")
+          def digest(p):
+              return hashlib.sha256(p.read_bytes()).hexdigest()
+          main = root / "main.dart.js"
+          boot = root / "flutter_bootstrap.js"
+          html = root / "index.html"
+          assert b"fund-v1-" in main.read_bytes()
+          main_name = "main." + digest(main)[:20] + ".dart.js"
+          shutil.copyfile(main, root / main_name)
+          src = boot.read_text()
+          assert src.count('"mainJsPath":"main.dart.js"') == 1
+          boot.write_text(src.replace('"mainJsPath":"main.dart.js"', '"mainJsPath":"' + main_name + '"'))
+          boot_name = "bootstrap." + digest(boot)[:20] + ".js"
+          shutil.copyfile(boot,root / boot_name)
+          page = html.read_text()
+          assert page.count('src="flutter_bootstrap.js"') == 1
+          page = page.replace('src="flutter_bootstrap.js"', 'src="' + boot_name + '"')
+          html.write_text(page)
+          (root / "business.html").write_text(page)
+          for p in (html,root / "business.html",root / boot_name,root / main_name):
+              print(digest(p), " " + p.name)
+          PY
       - name: Sign release with existing Android certificate
         env:
           KEYSTORE: ${{ secrets.KEYSTORE_BASE64 }}
@@ -80,3 +107,23 @@ jobs:
           sha256sum --check apk.sha256
           tools=$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -1)
           "$tools" verify --verbose Auto-Profit-Business.apk
+      - name: Verify live launcher and financial module
+        run: |
+          set -euo pipefail
+          base=https://opex7474rus-gif.github.io/auto-profit/
+          for n in {1..12}; do
+            if curl -fsSL "${base}web-contents.sha256?build=$GITHUB_RUN_ID" -o hashes && grep -q '  business.html$' hashes; then break; fi
+            sleep 6
+          done
+          mkdir -p downloaded
+          cp hashes downloaded/
+          cd downloaded
+          while read -r hash file; do
+            [[ "$file" =~ ^(index\.html|business\.html|bootstrap\.[0-9a-f]{20}\.js|main\.[0-9a-f]{20}\.dart\.js)$ ]]
+            curl -fsSL "${base}${file}?build=$GITHUB_RUN_ID" -o "$file"
+          done < hashes
+          sha256sum --check hashes
+          grep -Fq 'fund-v1-' main.*.dart.js
+          cmp index.html business.html
+          grep -Fq "$(echo bootstrap.*.js)" business.html
+          grep -Fq "$(echo main.*.dart.js)" bootstrap.*.js
