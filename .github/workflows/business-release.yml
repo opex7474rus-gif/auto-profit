@@ -1,4 +1,4 @@
-name: Auto Profit Business 2.0
+name: Auto Profit Business 3.0
 on:
   push:
     branches: [main]
@@ -46,7 +46,9 @@ jobs:
           page = page.replace('src="flutter_bootstrap.js"', 'src="' + boot_name + '"')
           html.write_text(page)
           (root / "business.html").write_text(page)
-          for p in (html,root / "business.html",root / boot_name,root / main_name):
+          assert b'ap_distribute' in main.read_bytes()
+          assert 'payment.js?v=300' in page
+          for p in (html,root / "business.html",root / boot_name,root / main_name,root / "payment-worker.js",root / "payment.js"):
               print(digest(p), " " + p.name)
           PY
       - name: Sign release with existing Android certificate
@@ -74,7 +76,7 @@ jobs:
           chmod 644 site/Auto-Profit-Business.apk.sha256
       - uses: actions/upload-artifact@v4
         with:
-          name: Auto-Profit-Business-2.0-Android
+          name: Auto-Profit-Business-3.0-Android
           path: Auto-Profit-Business.apk
           if-no-files-found: error
       - uses: actions/upload-pages-artifact@v3
@@ -98,10 +100,10 @@ jobs:
           set -euo pipefail
           base=https://opex7474rus-gif.github.io/auto-profit/
           for n in {1..10}; do
-            if curl -fsSL "${base}version.json?build=$GITHUB_RUN_ID" | grep -q '2.1.0' && curl -fsSL "${base}?build=$GITHUB_RUN_ID" | grep -q 'Авто Профит Business'; then break; fi
+            if curl -fsSL "${base}version.json?build=$GITHUB_RUN_ID" | grep -q '3.0.0' && curl -fsSL "${base}?build=$GITHUB_RUN_ID" | grep -q 'Авто Профит Business'; then break; fi
             sleep 8
           done
-          curl -fsSL "${base}version.json?build=$GITHUB_RUN_ID" | grep -F '2.1.0'
+          curl -fsSL "${base}version.json?build=$GITHUB_RUN_ID" | grep -F '3.0.0'
           curl -fsSL "${base}Auto-Profit-Business.apk.sha256?build=$GITHUB_RUN_ID" -o apk.sha256
           curl -fsSL "${base}Auto-Profit-Business.apk?build=$GITHUB_RUN_ID" -o Auto-Profit-Business.apk
           sha256sum --check apk.sha256
@@ -119,11 +121,14 @@ jobs:
           cp hashes downloaded/
           cd downloaded
           while read -r hash file; do
-            [[ "$file" =~ ^(index\.html|business\.html|bootstrap\.[0-9a-f]{20}\.js|main\.[0-9a-f]{20}\.dart\.js)$ ]]
+            [[ "$file" =~ ^(payment-worker\.js|payment\.js|index\.html|business\.html|bootstrap\.[0-9a-f]{20}\.js|main\.[0-9a-f]{20}\.dart\.js)$ ]]
             curl -fsSL "${base}${file}?build=$GITHUB_RUN_ID" -o "$file"
           done < hashes
           sha256sum --check hashes
           grep -Fq 'fund-v1-' main.*.dart.js
+          grep -Fq 'ap_distribute' main.*.dart.js
+          node --check payment-worker.js
+          node --check payment.js
           cmp index.html business.html
           grep -Fq "$(echo bootstrap.*.js)" business.html
           grep -Fq "$(echo main.*.dart.js)" bootstrap.*.js
