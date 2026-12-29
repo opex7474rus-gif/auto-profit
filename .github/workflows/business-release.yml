@@ -1,4 +1,4 @@
-name: KB auto 5.0
+name: KB auto 6.0
 on:
   push:
     branches: [main]
@@ -77,7 +77,7 @@ jobs:
           cp site/Auto-Profit-Business.apk site/KB-auto.apk
       - uses: actions/upload-artifact@v4
         with:
-          name: KB-auto-5.0-Android
+          name: KB-auto-6.0-Android
           path: Auto-Profit-Business.apk
           if-no-files-found: error
       - uses: actions/upload-pages-artifact@v3
@@ -101,10 +101,10 @@ jobs:
           set -euo pipefail
           base=https://opex7474rus-gif.github.io/auto-profit/
           for n in {1..10}; do
-            if curl -fsSL "${base}version.json?build=$GITHUB_RUN_ID" | grep -q '5.0.0' && curl -fsSL "${base}?build=$GITHUB_RUN_ID" | grep -q 'KB auto'; then break; fi
+            if curl -fsSL "${base}version.json?build=$GITHUB_RUN_ID" | grep -q '6.0.0' && curl -fsSL "${base}?build=$GITHUB_RUN_ID" | grep -q 'KB auto'; then break; fi
             sleep 8
           done
-          curl -fsSL "${base}version.json?build=$GITHUB_RUN_ID" | grep -F '5.0.0'
+          curl -fsSL "${base}version.json?build=$GITHUB_RUN_ID" | grep -F '6.0.0'
           curl -fsSL "${base}Auto-Profit-Business.apk.sha256?build=$GITHUB_RUN_ID" -o apk.sha256
           curl -fsSL "${base}Auto-Profit-Business.apk?build=$GITHUB_RUN_ID" -o Auto-Profit-Business.apk
           sha256sum --check apk.sha256
@@ -129,6 +129,8 @@ jobs:
           done < hashes
           sha256sum --check hashes
           grep -Fq 'bodyV1' main.*.dart.js
+          grep -Fq 'work6' main.*.dart.js
+
           grep -Fq '_limits' main.*.dart.js
           grep -Fq 'fund-v1-' main.*.dart.js
           grep -Fq '<title>KB auto</title>' business.html
